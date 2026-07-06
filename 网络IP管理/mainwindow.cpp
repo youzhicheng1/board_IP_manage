@@ -574,10 +574,11 @@ void MainWindow::onEdit()
                         updated.name, updated.deviceId,
                         QStringLiteral("IP: %1 → %2").arg(dev.network.ipAddress, updated.network.ipAddress));
                     m_statusLabel->setText(QStringLiteral("已更新: %1").arg(updated.name));
-                    // 用途推回板子
+                    // 用途推回板子（用新 IP 建 serial）
                     if (!updated.customFields.isEmpty()) {
+                        QString newSerial = updated.network.ipAddress + QStringLiteral(":5555");
                         auto *adb2 = new ADBConnector(this);
-                        adb2->writeBoardInfo(updated.connectionTarget, updated.customFields,
+                        adb2->writeBoardInfo(newSerial, updated.customFields,
                             [adb2](bool) { adb2->deleteLater(); });
                     }
                     QMessageBox::information(this, QStringLiteral("更新成功"),

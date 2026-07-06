@@ -201,11 +201,16 @@ void ADBConnector::writeBoardInfo(const QString &serial, const QList<CustomField
 
     QString b64 = content.toUtf8().toBase64();
     QString cmd = QStringLiteral("echo '%1' | base64 -d > /usr/bin/board_info").arg(b64);
+    QString ip = serial.contains(QLatin1Char(':')) ? serial.split(QLatin1Char(':')).first() : serial;
 
-    runAsync(QStringLiteral("adb"), { QStringLiteral("-s"), serial, QStringLiteral("shell"), cmd },
-             [callback](int ec, const QString &, const QString &) {
-        if (callback) callback(ec == 0);
-    }, 3000);
+    // 先 adb connect，再写
+    runAsync(QStringLiteral("adb"), { QStringLiteral("connect"), ip },
+             [this, serial, cmd, callback](int, const QString &, const QString &) {
+        runAsync(QStringLiteral("adb"), { QStringLiteral("-s"), serial, QStringLiteral("shell"), cmd },
+                 [callback](int ec, const QString &, const QString &) {
+            if (callback) callback(ec == 0);
+        }, 3000);
+    }, 2000);
 }
 
 // ========================== 网络扫描 ==========================

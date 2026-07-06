@@ -95,24 +95,22 @@ void MonitorService::adbSync()
             auto *dm = DeviceManager::instance();
             if (i >= dm->count()) return;
 
-            bool pingOk = (exitCode == 0);
+            bool online = (exitCode == 0);
             const auto &cur = dm->devices().at(i).runtime;
-            // ping 不通但当前在线 → 保持在线，防闪烁
-            if (!pingOk && cur.online) return;
 
-            RuntimeStatus st = cur;
-            st.online   = pingOk;
-            st.lastSeen = now;
-            if (cur.online != pingOk) {
-                if (pingOk) {
+            if (cur.online != online) {
+                RuntimeStatus st = cur;
+                st.online   = online;
+                st.lastSeen = now;
+                if (online) {
                     st.firstSeenOnline = now;
                     st.baseUptimeSecs  = 0;
                     st.uptime.clear();
                 }
                 dm->updateRuntimeStatus(i, st);
-                emit deviceOnlineChanged(dm->devices().at(i).deviceId, pingOk);
+                emit deviceOnlineChanged(dm->devices().at(i).deviceId, online);
             }
-            if (pingOk) scheduleCollect(i);
+            if (online) scheduleCollect(i);
         });
         proc->start(QStringLiteral("ping"), QStringList{ QStringLiteral("-c"), QStringLiteral("1"),
                     QStringLiteral("-W"), QStringLiteral("1"), ip });
