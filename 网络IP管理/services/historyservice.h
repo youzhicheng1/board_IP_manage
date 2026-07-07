@@ -18,7 +18,11 @@ enum class HistoryAction {
     ScanStarted,
     ScanFinished,
     ExportDone,
-    BatchDelete
+    BatchExport,
+    BatchDelete,
+    BatchPing,
+    SSHConnect,
+    PingCheck
 };
 
 inline QString actionName(HistoryAction a) {
@@ -29,7 +33,11 @@ inline QString actionName(HistoryAction a) {
     case HistoryAction::ScanStarted:  return QStringLiteral("开始扫描");
     case HistoryAction::ScanFinished: return QStringLiteral("扫描完成");
     case HistoryAction::ExportDone:   return QStringLiteral("导出报告");
+    case HistoryAction::BatchExport:  return QStringLiteral("批量导出");
     case HistoryAction::BatchDelete:  return QStringLiteral("批量删除");
+    case HistoryAction::BatchPing:    return QStringLiteral("批量Ping");
+    case HistoryAction::SSHConnect:   return QStringLiteral("SSH 连接");
+    case HistoryAction::PingCheck:    return QStringLiteral("Ping 检测");
     }
     return {};
 }
@@ -42,7 +50,11 @@ inline QString actionIcon(HistoryAction a) {
     case HistoryAction::ScanStarted:  return QStringLiteral("🔍");
     case HistoryAction::ScanFinished: return QStringLiteral("✅");
     case HistoryAction::ExportDone:   return QStringLiteral("📤");
+    case HistoryAction::BatchExport:  return QStringLiteral("📦");
     case HistoryAction::BatchDelete:  return QStringLiteral("🗑");
+    case HistoryAction::BatchPing:    return QStringLiteral("📶");
+    case HistoryAction::SSHConnect:   return QStringLiteral("💻");
+    case HistoryAction::PingCheck:    return QStringLiteral("🏓");
     }
     return {};
 }

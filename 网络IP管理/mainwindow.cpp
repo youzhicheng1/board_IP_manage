@@ -637,6 +637,8 @@ void MainWindow::onScan()
 {
     m_statusLabel->setText(QStringLiteral(">>> 扫描中..."));
     m_btnScan->setEnabled(false);
+    HistoryService::instance()->record(HistoryAction::ScanStarted, {}, {},
+        QStringLiteral("开始扫描网络设备"));
     m_monitor->scanOnce();
 }
 
@@ -722,6 +724,8 @@ void MainWindow::onBatchPing()
     }
     m_statusLabel->setText(
         QStringLiteral("批量Ping完成: ✅ %1 可达, ❌ %2 不可达").arg(reachable).arg(unreachable));
+    HistoryService::instance()->record(HistoryAction::BatchPing, {}, {},
+        QStringLiteral("%1 台设备: ✅%2 ❌%3").arg(rows.size()).arg(reachable).arg(unreachable));
 }
 
 void MainWindow::onBatchExportCsv()
@@ -783,7 +787,7 @@ void MainWindow::onBatchExportCsv()
         }
     }
     file.close();
-    HistoryService::instance()->record(HistoryAction::ExportDone, {}, {},
+    HistoryService::instance()->record(HistoryAction::BatchExport, {}, {},
         QStringLiteral("导出选中 %1 台设备").arg(rows.size()));
     m_statusLabel->setText(QStringLiteral("已导出 %1 台: %2").arg(rows.size()).arg(filePath));
 }
@@ -982,8 +986,12 @@ void MainWindow::onSSHConnect()
         // fallback: 提示用户手动复制
         QMessageBox::information(this, QStringLiteral("SSH 连接"),
                                  QStringLiteral("请手动在终端执行:\nssh root@%1").arg(ip));
+        HistoryService::instance()->record(HistoryAction::SSHConnect, dev.name, dev.deviceId,
+            QStringLiteral("SSH 连接失败: %1").arg(ip));
     } else {
         m_statusLabel->setText(QStringLiteral("已打开 SSH 终端: root@%1").arg(ip));
+        HistoryService::instance()->record(HistoryAction::SSHConnect, dev.name, dev.deviceId,
+            QStringLiteral("SSH root@%1").arg(ip));
     }
 }
 
@@ -995,13 +1003,20 @@ void MainWindow::onPingCheck()
     if (!m_pingProcess)
         m_pingProcess = new QProcess(this);
 
+    QString devName = dev.name;
+    QString devId = dev.deviceId;
     connect(m_pingProcess, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
-            this, [this](int exitCode, QProcess::ExitStatus) {
+            this, [this, devName, devId](int exitCode, QProcess::ExitStatus) {
         QString ip = currentDevice().network.ipAddress;
-        if (exitCode == 0)
+        if (exitCode == 0) {
             m_statusLabel->setText(QStringLiteral("Ping %1 → ✅ 可达").arg(ip));
-        else
+            HistoryService::instance()->record(HistoryAction::PingCheck, devName, devId,
+                QStringLiteral("Ping %1 → 可达").arg(ip));
+        } else {
             m_statusLabel->setText(QStringLiteral("Ping %1 → ❌ 不可达").arg(ip));
+            HistoryService::instance()->record(HistoryAction::PingCheck, devName, devId,
+                QStringLiteral("Ping %1 → 不可达").arg(ip));
+        }
     }, Qt::SingleShotConnection);
 
     m_pingProcess->start(QStringLiteral("ping"), { QStringLiteral("-c"), QStringLiteral("2"),
