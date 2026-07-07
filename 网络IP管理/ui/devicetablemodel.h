@@ -24,7 +24,6 @@ public:
         ColMAC,           // MAC 地址
         ColCPU,           // CPU 占用
         ColMemory,        // 内存占用
-        ColTemp,          // 温度
         ColUptime,        // 运行时长
         ColPurpose,       // 用途
         ColCount

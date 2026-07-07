@@ -332,7 +332,6 @@ void MainWindow::setupUI()
     hdr->setSectionResizeMode(DeviceTableModel::ColMAC,        QHeaderView::ResizeToContents);
     hdr->setSectionResizeMode(DeviceTableModel::ColCPU,        QHeaderView::ResizeToContents);
     hdr->setSectionResizeMode(DeviceTableModel::ColMemory,     QHeaderView::ResizeToContents);
-    hdr->setSectionResizeMode(DeviceTableModel::ColTemp,       QHeaderView::ResizeToContents);
     hdr->setSectionResizeMode(DeviceTableModel::ColUptime,     QHeaderView::ResizeToContents);
 
     m_splitter->addWidget(m_tableView);
@@ -887,16 +886,15 @@ QString MainWindow::buildHtmlReport() const
     out << "<h1>开发板 IP 管理报告</h1>\n";
     out << "<p>生成时间: " << QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd hh:mm:ss")) << "</p>\n";
     out << "<table><tr><th>名称</th><th>型号</th><th>IP</th><th>子网</th><th>网关</th>"
-           "<th>在线</th><th>CPU%</th><th>内存%</th><th>温度</th><th>运行时长</th><th>备注</th></tr>\n";
+           "<th>在线</th><th>CPU%</th><th>内存%</th><th>运行时长</th><th>备注</th></tr>\n";
     for (const auto &d : DeviceManager::instance()->devices()) {
         out << QString("<tr><td>%1</td><td>%2</td><td>%3</td><td>%4</td><td>%5</td>"
-                       "<td>%6</td><td>%7</td><td>%8</td><td>%9</td><td>%10</td><td>%11</td></tr>\n")
+                       "<td>%6</td><td>%7</td><td>%8</td><td>%9</td><td>%10</td></tr>\n")
                    .arg(d.name, d.deviceType, d.network.ipAddress,
                         d.network.subnetMask, d.network.gateway,
                         d.runtime.online ? QStringLiteral("在线") : QStringLiteral("离线"),
                         d.runtime.cpuUsage > 0 ? QString::number(d.runtime.cpuUsage, 'f', 1) + "%" : "—",
                         d.runtime.memoryUsage > 0 ? QString::number(d.runtime.memoryUsage, 'f', 1) + "%" : "—",
-                        d.runtime.temperature > 0 ? QString::number(d.runtime.temperature, 'f', 1) + "℃" : "—",
                         d.runtime.uptime.isEmpty() ? "—" : d.runtime.uptime,
                         d.notes);
     }
@@ -912,17 +910,16 @@ QString MainWindow::buildMarkdownReport() const
     out << "> 生成时间: " << QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd hh:mm:ss")) << "\n\n";
 
     // Markdown 表格头 + 分隔线
-    out << "| 名称 | 型号 | IP 地址 | 子网掩码 | 网关 | 状态 | CPU% | 内存% | 温度 | 运行时长 | 备注 |\n";
-    out << "|------|------|---------|----------|------|------|------|-------|------|----------|------|\n";
+    out << "| 名称 | 型号 | IP 地址 | 子网掩码 | 网关 | 状态 | CPU% | 内存% | 运行时长 | 备注 |\n";
+    out << "|------|------|---------|----------|------|------|------|-------|----------|------|\n";
 
     for (const auto &d : DeviceManager::instance()->devices()) {
-        out << QString("| %1 | %2 | %3 | %4 | %5 | %6 | %7 | %8 | %9 | %10 | %11 |\n")
+        out << QString("| %1 | %2 | %3 | %4 | %5 | %6 | %7 | %8 | %9 | %10 |\n")
                    .arg(d.name, d.deviceType, d.network.ipAddress,
                         d.network.subnetMask, d.network.gateway,
                         d.runtime.online ? QStringLiteral("🟢 在线") : QStringLiteral("🔴 离线"),
                         d.runtime.cpuUsage > 0 ? QString::number(d.runtime.cpuUsage, 'f', 1) + "%" : "—",
                         d.runtime.memoryUsage > 0 ? QString::number(d.runtime.memoryUsage, 'f', 1) + "%" : "—",
-                        d.runtime.temperature > 0 ? QString::number(d.runtime.temperature, 'f', 1) + " ℃" : "—",
                         d.runtime.uptime.isEmpty() ? "—" : d.runtime.uptime,
                         d.notes);
     }
@@ -934,17 +931,16 @@ QString MainWindow::buildCsvReport() const
 {
     QString csv;
     QTextStream out(&csv);
-    out << QStringLiteral("名称,型号,IP地址,子网掩码,网关,DNS,MAC,状态,CPU%,内存%,温度,运行时长,备注\n");
+    out << QStringLiteral("名称,型号,IP地址,子网掩码,网关,DNS,MAC,状态,CPU%,内存%,运行时长,备注\n");
     for (const auto &d : DeviceManager::instance()->devices()) {
-        out << QString("\"%1\",\"%2\",\"%3\",\"%4\",\"%5\",\"%6\",\"%7\",\"%8\",\"%9\",\"%10\",%11,\"%12\",\"%13\"\n")
+        out << QString("\"%1\",\"%2\",\"%3\",\"%4\",\"%5\",\"%6\",\"%7\",\"%8\",\"%9\",\"%10\",\"%11\",\"%12\"\n")
                    .arg(d.name, d.deviceType, d.network.ipAddress,
                         d.network.subnetMask, d.network.gateway, d.network.dns,
                         d.hardware.macAddress,
                         d.runtime.online ? QStringLiteral("在线") : QStringLiteral("离线"),
                         QString::number(d.runtime.cpuUsage, 'f', 1),
-                        QString::number(d.runtime.memoryUsage, 'f', 1))
-                   .arg(d.runtime.temperature)
-                   .arg(d.runtime.uptime, d.notes);
+                        QString::number(d.runtime.memoryUsage, 'f', 1),
+                        d.runtime.uptime, d.notes);
     }
     return csv;
 }

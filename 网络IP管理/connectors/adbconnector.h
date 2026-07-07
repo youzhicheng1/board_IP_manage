@@ -60,8 +60,7 @@ private:
                    int timeoutMs = 10000);
 
     static NetworkInfo   parseIpInfo(const QString &output);
-    static RuntimeStatus parseRuntime(const QString &uptimeRaw, const QString &memRaw,
-                                       const QString &tempRaw, const QString &topRaw);
+    static RuntimeStatus parseRuntime(const QString &raw);
 };
 
 #endif // ADBCONNECTOR_H

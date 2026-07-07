@@ -31,7 +31,7 @@ void MonitorService::pollAll()
 {
     // 每秒：本地刷新运行时长
     updateLocalUptime();
-    // ADB 同步在线状态 + CPU/内存/温度（m_polling 防止重叠，上一轮没完就跳过）
+    // ADB 同步在线状态 + CPU/内存（m_polling 防止重叠，上一轮没完就跳过）
     adbSync();
 }
 
@@ -73,8 +73,9 @@ void MonitorService::updateLocalUptime()
 
 void MonitorService::adbSync()
 {
-    if (m_scanning || m_polling) return;
+    if (m_scanning || m_polling) { qDebug() << "[Poll] skip, scanning:" << m_scanning << "polling:" << m_polling; return; }
     m_polling = true;
+    qDebug() << "[Poll] adbSync start, device count:" << DeviceManager::instance()->count();
 
     auto *dm = DeviceManager::instance();
     if (dm->count() == 0) { m_polling = false; return; }
@@ -87,6 +88,7 @@ void MonitorService::adbSync()
         if (dev.network.ipAddress.isEmpty()) continue;
 
         QString ip = dev.network.ipAddress;
+        qDebug() << "[Poll] checking" << dev.name << "ip:" << ip;
         remaining++;
         auto *proc = new QProcess(this);
         connect(proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
@@ -125,16 +127,19 @@ void MonitorService::scheduleCollect(int index)
     if (index >= dm->count()) return;
 
     const auto &dev = dm->devices().at(index);
-    QString serial = dev.connectionTarget.isEmpty() ? dev.name : dev.connectionTarget;
+    // 用当前 IP 构建 serial，不依赖可能过时的 connectionTarget
+    QString serial = dev.network.ipAddress.isEmpty()
+        ? dev.connectionTarget
+        : dev.network.ipAddress + QStringLiteral(":5555");
 
     m_adb->collectRuntimeStatus(serial, [this, index, serial](const RuntimeStatus &st) {
+        qDebug() << "[Collect] index:" << index << "cpu:" << st.cpuUsage;
         auto *dm = DeviceManager::instance();
         if (index >= dm->count()) return;
         const auto &cur = dm->devices().at(index).runtime;
         RuntimeStatus merged = cur;
         merged.cpuUsage    = st.cpuUsage;
         merged.memoryUsage = st.memoryUsage;
-        merged.temperature = st.temperature;
         merged.lastSeen    = QDateTime::currentDateTime();
         // 不覆盖 online 状态，由 ping 轮询独占管理
         bool wasOffline = !cur.online;
@@ -289,11 +294,10 @@ void MonitorService::scanOnce(std::function<void(int, int)> callback)
                 });
 
                 emit scanProgress(QStringLiteral(
-                    "已处理: %1 (在线: %2, CPU: %3%, 温度: %4℃)")
+                    "已处理: %1 (在线: %2, CPU: %3%)")
                     .arg(d.serial)
                     .arg(rt.online ? QStringLiteral("是") : QStringLiteral("否"))
-                    .arg(rt.cpuUsage, 0, 'f', 1)
-                    .arg(rt.temperature, 0, 'f', 1));
+                    .arg(rt.cpuUsage, 0, 'f', 1));
 
                 if (state->remaining <= 0) {
                     emit scanFinished(state->found, state->updated);

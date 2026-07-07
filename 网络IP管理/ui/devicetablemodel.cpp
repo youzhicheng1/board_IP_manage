@@ -85,10 +85,6 @@ QVariant DeviceTableModel::data(const QModelIndex &index, int role) const
         if (dev.runtime.memoryUsage > 0)
             return QString::number(std::round(dev.runtime.memoryUsage)) + QStringLiteral("%");
         return QStringLiteral("—");
-    case ColTemp:
-        if (dev.runtime.temperature > 0)
-            return QString::number(dev.runtime.temperature, 'f', 1) + QStringLiteral("℃");
-        return QStringLiteral("—");
     case ColUptime:
         return dev.runtime.uptime.isEmpty() ? QStringLiteral("—") : dev.runtime.uptime;
     case ColPurpose:
@@ -117,7 +113,6 @@ QVariant DeviceTableModel::headerData(int section, Qt::Orientation orientation, 
     case ColMAC:        return QStringLiteral("MAC 地址");
     case ColCPU:        return QStringLiteral("CPU");
     case ColMemory:     return QStringLiteral("内存");
-    case ColTemp:       return QStringLiteral("温度");
     case ColUptime:     return QStringLiteral("运行时长");
     case ColPurpose:    return QStringLiteral("用途");
     default:            return {};

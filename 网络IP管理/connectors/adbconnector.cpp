@@ -151,27 +151,16 @@ void ADBConnector::collectNetworkInfo(const QString &serial,
 void ADBConnector::collectRuntimeStatus(const QString &serial,
                                          std::function<void(const RuntimeStatus &)> callback)
 {
+    // 全部走 /proc 标准接口（适配所有 Linux 板子）
     QString cmd = QStringLiteral(
-        "cat /proc/uptime; "
-        "echo '---MEM---'; free -m; "
-        "echo '---TEMP---'; cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null || echo 0; "
-        "echo '---TOP---'; top -bn1 | head -5");
+        "cat /proc/uptime; echo '---MEM---'; cat /proc/meminfo | head -2; "
+        "echo '---CPU---'; cat /proc/stat | head -1; sleep 0.3; cat /proc/stat | head -1");
 
     runAsync(QStringLiteral("adb"), { QStringLiteral("-s"), serial, QStringLiteral("shell"), cmd },
              [callback](int ec, const QString &out, const QString &) {
         RuntimeStatus st;
-        if (ec != 0 || out.isEmpty()) {
-            if (callback) callback(st);
-            return;
-        }
-        // 解析三部分
-        QStringList parts = out.split(QRegularExpression(R"(---\w+---)"));
-        QString uptimeRaw = parts.value(0);
-        QString memRaw    = parts.value(1);
-        QString tempRaw   = parts.value(2);
-        QString topRaw    = parts.value(3);
-
-        st = parseRuntime(uptimeRaw, memRaw, tempRaw, topRaw);
+        if (ec != 0 || out.isEmpty()) { if (callback) callback(st); return; }
+        st = parseRuntime(out);
         st.online = true;
         st.lastSeen = QDateTime::currentDateTime();
         if (callback) callback(st);
@@ -231,9 +220,9 @@ void ADBConnector::scanNetwork(std::function<void(const QList<DiscoveredDevice> 
     for (const auto &sn : subnets)
         sweepCmd += QStringLiteral(
             "for i in $(seq 1 254); do "
-            "(ping -c 1 -W 1 %1.$i >/dev/null 2>&1 && echo %1.$i) & "
-            "done; ").arg(sn.trimmed());
-    sweepCmd += QStringLiteral("wait");
+            "ping -c 1 -W 1 %1.$i >/dev/null 2>&1 && echo %1.$i & "
+            "[ $((i % 50)) -eq 0 ] && wait; "
+            "done; wait; ").arg(sn.trimmed());
 
     runAsync(QStringLiteral("sh"), { QStringLiteral("-c"), sweepCmd },
              [this, callback](int /*ec*/, const QString &out, const QString &) {
@@ -373,7 +362,8 @@ NetworkInfo ADBConnector::parseIpInfo(const QString &output)
     while (it.hasNext()) {
         auto m = it.next();
         QString ip = m.captured(1);
-        if (ip.startsWith(QLatin1String("127.")))
+        // 跳过 loopback 和 link-local
+        if (ip.startsWith(QLatin1String("127.")) || ip.startsWith(QLatin1String("169.254.")))
             continue;
         // 往前找网卡名，跳过 usb
         int pos = m.capturedStart();
@@ -409,56 +399,64 @@ NetworkInfo ADBConnector::parseIpInfo(const QString &output)
     return net;
 }
 
-RuntimeStatus ADBConnector::parseRuntime(const QString &uptimeRaw, const QString &memRaw,
-                                           const QString &tempRaw, const QString &topRaw)
+RuntimeStatus ADBConnector::parseRuntime(const QString &raw)
 {
     RuntimeStatus st;
-    // === uptime: /proc/uptime 第一个值是系统运行秒数（含小数） ===
-    QStringList uptimeParts = uptimeRaw.trimmed().split(QLatin1Char(' '));
-    if (uptimeParts.size() >= 1) {
-        double seconds = uptimeParts[0].toDouble();
-        if (seconds < 0) seconds = 0;
-        int totalSecs = static_cast<int>(seconds);
-        st.baseUptimeSecs = totalSecs;  // 存储原始秒数，供本地时钟递增
-        int days  = totalSecs / 86400;
-        int hours = (totalSecs % 86400) / 3600;
-        int mins  = (totalSecs % 3600) / 60;
-        int secs  = totalSecs % 60;
-        if (days > 0)
-            st.uptime = QStringLiteral("%1天 %2:%3:%4")
-                .arg(days)
-                .arg(hours, 2, 10, QLatin1Char('0'))
-                .arg(mins, 2, 10, QLatin1Char('0'))
-                .arg(secs, 2, 10, QLatin1Char('0'));
-        else
-            st.uptime = QStringLiteral("%1:%2:%3")
-                .arg(hours, 2, 10, QLatin1Char('0'))
-                .arg(mins, 2, 10, QLatin1Char('0'))
-                .arg(secs, 2, 10, QLatin1Char('0'));
+    QStringList parts = raw.split(QRegularExpression(R"(---\w+---)"));
+    QString uptimeRaw = parts.value(0);
+    QString memRaw    = parts.value(1);
+    QString cpuRaw    = parts.value(2);
+
+    // === /proc/uptime ===
+    QStringList up = uptimeRaw.trimmed().split(QLatin1Char(' '));
+    if (up.size() >= 1) {
+        int totalSecs = static_cast<int>(up[0].toDouble());
+        if (totalSecs < 0) totalSecs = 0;
+        st.baseUptimeSecs = totalSecs;
+        int d = totalSecs / 86400, h = (totalSecs % 86400) / 3600;
+        int m = (totalSecs % 3600) / 60, s = totalSecs % 60;
+        st.uptime = d > 0
+            ? QStringLiteral("%1天 %2:%3:%4").arg(d).arg(h,2,10,QChar('0')).arg(m,2,10,QChar('0')).arg(s,2,10,QChar('0'))
+            : QStringLiteral("%1:%2:%3").arg(h,2,10,QChar('0')).arg(m,2,10,QChar('0')).arg(s,2,10,QChar('0'));
     }
 
-    // === free -m ===
-    static const QRegularExpression reMem(R"(Mem:\s+(\d+)\s+(\d+)\s+(\d+))");
-    auto mm = reMem.match(memRaw);
-    if (mm.hasMatch()) {
-        int total = mm.captured(1).toInt();
-        int used  = mm.captured(2).toInt();
-        if (total > 0)
-            st.memoryUsage = (static_cast<double>(used) / total) * 100.0;
+    // === /proc/meminfo ===
+    static const QRegularExpression reMemTotal(R"(MemTotal:\s+(\d+))");
+    static const QRegularExpression reMemAvail(R"(MemAvailable:\s+(\d+))");
+    static const QRegularExpression reMemFree(R"(MemFree:\s+(\d+))");
+    auto mt = reMemTotal.match(memRaw);
+    if (mt.hasMatch()) {
+        double total = mt.captured(1).toDouble();
+        double free = 0;
+        // MemAvailable (Linux 3.14+) 优先，否则用 MemFree
+        auto ma = reMemAvail.match(memRaw);
+        if (ma.hasMatch()) free = ma.captured(1).toDouble();
+        else {
+            auto mf = reMemFree.match(memRaw);
+            if (mf.hasMatch()) free = mf.captured(1).toDouble();
+        }
+        if (total > 0 && free >= 0)
+            st.memoryUsage = ((total - free) / total) * 100.0;
     }
 
-    // === temperature (millicelsius) ===
-    double tempVal = tempRaw.trimmed().toDouble();
-    if (tempVal > 1000)
-        st.temperature = tempVal / 1000.0;
-    else if (tempVal > 0)
-        st.temperature = tempVal;
+    // === /proc/stat 两次采样算 CPU% ===
+    QStringList cpuLines = cpuRaw.trimmed().split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    if (cpuLines.size() >= 2) {
+        auto parseStat = [](const QString &line) -> QPair<quint64, quint64> {
+            QStringList f = line.split(QRegularExpression(R"(\s+)"), Qt::SkipEmptyParts);
+            if (f.size() < 8) return {0, 0};
+            // cpu  user nice system idle iowait irq softirq
+            quint64 idle = f[4].toULongLong() + f[5].toULongLong();
+            quint64 total = f[1].toULongLong() + f[2].toULongLong() + f[3].toULongLong()
+                          + idle + f[6].toULongLong() + f[7].toULongLong();
+            return {total, idle};
+        };
+        auto [t1, i1] = parseStat(cpuLines[0]);
+        auto [t2, i2] = parseStat(cpuLines[1]);
+        quint64 dt = t2 - t1, di = i2 - i1;
+        if (dt > 0) st.cpuUsage = (static_cast<double>(dt - di) / dt) * 100.0;
+    }
 
-    // === top ===
-    static const QRegularExpression reCpu(R"(CPU:\s+(\d+\.?\d*)%\s+usr)");
-    auto cm = reCpu.match(topRaw);
-    if (cm.hasMatch())
-        st.cpuUsage = cm.captured(1).toDouble();
-
+    qDebug() << "[Runtime] cpu:" << st.cpuUsage << "mem:" << st.memoryUsage << "uptime:" << st.uptime;
     return st;
 }

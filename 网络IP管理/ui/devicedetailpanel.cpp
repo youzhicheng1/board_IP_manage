@@ -137,8 +137,6 @@ void DeviceDetailPanel::showDevice(const DeviceInfo &device)
         addFormRow(m_runtimeLayout, QStringLiteral("CPU 占用"), QString::number(device.runtime.cpuUsage, 'f', 1) + QStringLiteral("%"));
     if (device.runtime.memoryUsage > 0)
         addFormRow(m_runtimeLayout, QStringLiteral("内存占用"), QString::number(device.runtime.memoryUsage, 'f', 1) + QStringLiteral("%"));
-    if (device.runtime.temperature > 0)
-        addFormRow(m_runtimeLayout, QStringLiteral("温度"), QString::number(device.runtime.temperature, 'f', 1) + QStringLiteral(" ℃"));
     if (device.runtime.lastSeen.isValid())
         addFormRow(m_runtimeLayout, QStringLiteral("最后在线"), device.runtime.lastSeen.toString(QStringLiteral("yyyy-MM-dd hh:mm:ss")));
     m_runtimeGroup->setVisible(true);
@@ -166,8 +164,6 @@ void DeviceDetailPanel::updateRuntime(const RuntimeStatus &status)
         addFormRow(m_runtimeLayout, QStringLiteral("CPU 占用"), QString::number(status.cpuUsage, 'f', 1) + QStringLiteral("%"));
     if (status.memoryUsage > 0)
         addFormRow(m_runtimeLayout, QStringLiteral("内存占用"), QString::number(status.memoryUsage, 'f', 1) + QStringLiteral("%"));
-    if (status.temperature > 0)
-        addFormRow(m_runtimeLayout, QStringLiteral("温度"), QString::number(status.temperature, 'f', 1) + QStringLiteral(" ℃"));
     if (status.lastSeen.isValid())
         addFormRow(m_runtimeLayout, QStringLiteral("最后在线"), status.lastSeen.toString(QStringLiteral("yyyy-MM-dd hh:mm:ss")));
 

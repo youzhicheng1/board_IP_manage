@@ -53,7 +53,6 @@ struct RuntimeStatus {
     QString uptime;          // 格式化后的运行时长，如 "12:05:30"
     double  cpuUsage    = 0; // CPU 占用率 0–100 %
     double  memoryUsage = 0; // 内存使用率 0–100 %
-    double  temperature = 0; // 温度 ℃
     QDateTime lastSeen;
     // 本地时钟跟踪（用于每秒刷新运行时长）
     int      baseUptimeSecs = 0;  // 设备上报的原始运行秒数
